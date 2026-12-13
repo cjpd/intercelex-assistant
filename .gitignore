@@ -1,0 +1,16 @@
+# Secrets
+.env
+
+# Company documents and the search index built from them: never commit
+docs/*
+!docs/.gitkeep
+data/*
+!data/.gitkeep
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Local Claude Code settings
+.claude/settings.local.json
