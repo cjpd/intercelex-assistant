@@ -18,7 +18,17 @@ from tools.search import search_docs
 from tools.notify import send_reminder
 from tools.report import send_report
 
-client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
+client: anthropic.Anthropic | None = None
+
+
+def _get_client() -> anthropic.Anthropic:
+    """Create the API client on first use, so importing this module needs no key."""
+    global client
+    if client is None:
+        if not settings.anthropic_api_key:
+            raise RuntimeError("ANTHROPIC_API_KEY is not set. Add it to .env.")
+        client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
+    return client
 
 SYSTEM_PROMPT = """You are the Intercelex assistant — a helpful, concise AI for a fertilizer company.
 You help two people: the owner and one employee. Keep answers short and clear.
@@ -110,7 +120,7 @@ def chat(messages: list[dict]) -> tuple[str, list[dict]]:
     system = SYSTEM_PROMPT.format(today=datetime.now().strftime("%Y-%m-%d"))
 
     while True:
-        response = client.messages.create(
+        response = _get_client().messages.create(
             model=settings.model,
             max_tokens=4096,
             system=system,

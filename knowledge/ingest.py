@@ -1,6 +1,6 @@
 """Parse documents from the local docs/ folder and build a BM25 search index.
 
-Supports PDF and DOCX. Run this whenever new documents are added:
+Supports PDF, DOCX, TXT and MD (not legacy .doc). Run this whenever new documents are added:
     python -m knowledge.ingest
 
 v1.1 upgrade path: swap _extract_text() for Drive API calls and BM25Index
@@ -24,7 +24,7 @@ def _extract_text(path: Path) -> str:
         from pypdf import PdfReader
         reader = PdfReader(str(path))
         return "\n".join(page.extract_text() or "" for page in reader.pages)
-    if suffix in (".docx", ".doc"):
+    if suffix == ".docx":
         from docx import Document
         doc = Document(str(path))
         return "\n".join(p.text for p in doc.paragraphs)
@@ -55,7 +55,7 @@ def build_index(docs_dir: str = None, index_path: str = None) -> int:
 
     chunks: list[dict] = []
     for path in sorted(docs_dir.rglob("*")):
-        if path.suffix.lower() not in (".pdf", ".docx", ".doc", ".txt", ".md"):
+        if path.suffix.lower() not in (".pdf", ".docx", ".txt", ".md"):
             continue
         text = _extract_text(path)
         if text.strip():
