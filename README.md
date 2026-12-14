@@ -105,8 +105,9 @@ The first run opens a browser to sign in and allow read-only access. The token i
 
 Notes:
 - While the Google app is in **Testing** status, Google expires the sign-in after 7 days, so the sync asks you to sign in again about once a week. A service account added to the shared drive avoids that (it needs a drive manager to add it).
+- Downloads over `DRIVE_MAX_FILE_MB` (default 25) are skipped. Print-ready artwork can be 100 MB with almost no searchable text.
 - A folder you can't open is reported and skipped. Local copies are never deleted in a run where any folder failed.
-- Files with little or no text (scanned or image-only PDFs) are listed after the ingest. They need OCR to be searchable.
+- Files with little text are listed after the ingest: under 200 characters, or PDFs under 500 characters a page (scans, or tables pasted as images). They can be found by name, but their numbers need OCR or a text version to be searchable.
 
 ## Tests
 

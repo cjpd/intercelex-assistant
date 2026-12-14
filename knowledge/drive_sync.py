@@ -9,7 +9,8 @@ Access is read-only (drive.readonly scope) and uses your own Google account.
 
 Google Docs and Slides are exported as plain text, Google Sheets as .xlsx (all
 tabs). PDFs, Word, Excel, TXT and MD files are downloaded as they are. Other
-types (images, video, shortcuts) are skipped.
+types (images, video, shortcuts) are skipped, and so are downloads larger than
+DRIVE_MAX_FILE_MB (print-ready artwork can be 100 MB with almost no text).
 
 A manifest (.manifest.json in the sync folder) records each file's Drive name,
 link and modified time. Unchanged files are not downloaded again, files removed
@@ -155,13 +156,19 @@ def _short_error(e: Exception) -> str:
 
 # ---------------------------------------------------------------- sync
 
-def classify(f: dict) -> tuple[str, str | None, str | None]:
-    """Return (action, export MIME or None, extension) for one Drive file."""
+def classify(f: dict, max_bytes: int | None = None) -> tuple[str, str | None, str | None]:
+    """Return (action, export MIME or None, extension) for one Drive file.
+
+    action is "export", "download", "skip" (unsupported type) or "too_large"
+    (a download over max_bytes). Exports have no size in Drive, so no limit applies.
+    """
     mime = f["mimeType"]
     if mime in EXPORTS:
         export_mime, ext = EXPORTS[mime]
         return "export", export_mime, ext
     if mime in DOWNLOADS:
+        if max_bytes and f.get("size") and int(f["size"]) > max_bytes:
+            return "too_large", None, None
         return "download", None, DOWNLOADS[mime]
     return "skip", None, None
 
@@ -195,16 +202,18 @@ def _fetch(service, f: dict, action: str, export_mime: str | None) -> bytes:
     return service.files().get_media(fileId=f["id"], supportsAllDrives=True).execute()
 
 
-def sync(service, root_ids: list[str], dest: str | Path, dry_run: bool = False) -> dict:
+def sync(service, root_ids: list[str], dest: str | Path, dry_run: bool = False,
+         max_file_mb: float | None = None) -> dict:
     """Mirror the allowlisted Drive files into dest. Returns a report dict."""
     dest = Path(dest)
+    max_bytes = int(max_file_mb * 1024 * 1024) if max_file_mb else None
     files, errors = walk(service, root_ids)
     report = {"listed": [], "downloaded": 0, "unchanged": 0, "removed": 0,
-              "skipped": [], "errors": errors, "failed": []}
+              "skipped": [], "too_large": [], "errors": errors, "failed": []}
 
     if dry_run:
         for f in files:
-            action, _, _ = classify(f)
+            action, _, _ = classify(f, max_bytes)
             report["listed"].append({
                 "path": f["path"], "name": f["name"], "mimeType": f["mimeType"],
                 "size": f.get("size"), "modifiedTime": f.get("modifiedTime"), "action": action,
@@ -216,9 +225,12 @@ def sync(service, root_ids: list[str], dest: str | Path, dry_run: bool = False) 
     current_ids = set()
 
     for f in files:
-        action, export_mime, ext = classify(f)
+        action, export_mime, ext = classify(f, max_bytes)
         if action == "skip":
             report["skipped"].append(f"{f['name']} ({f['mimeType']})")
+            continue
+        if action == "too_large":
+            report["too_large"].append(f"{f['name']} ({int(f['size']) // (1024 * 1024)} MB)")
             continue
         current_ids.add(f["id"])
         name = local_name(f, ext)
@@ -269,10 +281,12 @@ def _print_report(report: dict, dry_run: bool) -> None:
         for row in report["listed"]:
             counts[row["action"]] = counts.get(row["action"], 0) + 1
         print(f"\nWould sync {counts.get('download', 0) + counts.get('export', 0)} files, "
-              f"skip {counts.get('skip', 0)}. Nothing was downloaded.")
+              f"skip {counts.get('skip', 0)} unsupported and {counts.get('too_large', 0)} too large. "
+              "Nothing was downloaded.")
     else:
         print(f"Downloaded {report['downloaded']}, unchanged {report['unchanged']}, "
-              f"removed {report['removed']}, skipped {len(report['skipped'])} unsupported.")
+              f"removed {report['removed']}, skipped {len(report['skipped'])} unsupported "
+              f"and {len(report['too_large'])} too large.")
         for line in report["failed"]:
             print(f"FAILED: {line}")
     for line in report["errors"]:
@@ -292,7 +306,8 @@ def main(argv: list[str] | None = None) -> int:
         print("DRIVE_FOLDER_IDS is empty in .env. Add the folder IDs to sync (comma-separated).")
         return 1
 
-    report = sync(get_service(), root_ids, settings.drive_sync_dir, dry_run=args.list)
+    report = sync(get_service(), root_ids, settings.drive_sync_dir, dry_run=args.list,
+                  max_file_mb=settings.drive_max_file_mb)
     _print_report(report, dry_run=args.list)
 
     if args.ingest and not args.list:

@@ -41,6 +41,8 @@ class FakeDrive:
     def add(self, id, name, mime, parent=None, modified="2026-01-01T00:00:00Z", content=b""):
         self.items[id] = {"id": id, "name": name, "mimeType": mime, "parent": parent,
                           "modifiedTime": modified, "webViewLink": f"https://drive.test/{id}"}
+        if not mime.startswith("application/vnd.google-apps."):
+            self.items[id]["size"] = str(len(content))  # Drive has no size for native files
         self.content[id] = content
 
     def files(self):
@@ -184,3 +186,18 @@ def test_cli_refuses_without_allowlist(monkeypatch, capsys):
     monkeypatch.setattr(drive_sync.settings, "drive_folder_ids", "")
     assert drive_sync.main([]) == 1
     assert "DRIVE_FOLDER_IDS" in capsys.readouterr().out
+
+
+def test_downloads_over_the_size_limit_are_skipped(drive, tmp_path):
+    drive.add("art", "Print Label FINAL.pdf", PDF, parent="prices", content=b"x" * 3 * 1024 * 1024)
+    dest = tmp_path / "out"
+
+    listed = sync(drive, ["prices"], dest, dry_run=True, max_file_mb=2)["listed"]
+    assert {r["name"]: r["action"] for r in listed}["Print Label FINAL.pdf"] == "too_large"
+
+    report = sync(drive, ["prices"], dest, max_file_mb=2)
+    assert report["too_large"] == ["Print Label FINAL.pdf (3 MB)"]
+    assert "art" not in _manifest(dest)
+    assert ("art", "media", None) not in drive.fetched
+    # Small files still sync, and Google Docs (no size) are exported.
+    assert "flyer" in _manifest(dest) and "program" in _manifest(dest)

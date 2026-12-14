@@ -66,3 +66,40 @@ def test_bad_file_is_reported_and_others_still_indexed(tmp_path, capsys):
     assert "FAILED: broken.pdf" in out
     assert "scan.txt" in out  # flagged as little or no text
     assert {c["source"] for c in _chunks(tmp_path / "i.pkl")} == {"good.md", "scan.txt"}
+
+
+def test_title_and_folder_are_searchable(tmp_path, monkeypatch):
+    """A short table whose crop name is only in the file title must still be found."""
+    import json
+    from knowledge.ingest import build_index
+    import tools.search as search
+
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "Melon Program__abc.txt").write_text("Week 1: SoilMax 2 L/ha. Week 3: GreenGrow 1 L/ha.", encoding="utf-8")
+    (docs / "Other__def.txt").write_text("General notes about melon prices and other things.", encoding="utf-8")
+    for i in range(4):  # BM25 needs a few documents: with 2, a word in one of them weighs 0
+        (docs / f"filler{i}.txt").write_text(f"Unrelated sheet {i} about soil and water.", encoding="utf-8")
+    (docs / ".manifest.json").write_text(json.dumps({
+        "abc": {"name": "Melon Program.pdf", "local": "Melon Program__abc.txt",
+                "link": "https://drive.test/abc", "path": "Programs"},
+        "def": {"name": "Other.pdf", "local": "Other__def.txt",
+                "link": "https://drive.test/def", "path": "Misc"},
+    }), encoding="utf-8")
+    index = tmp_path / "index.pkl"
+    build_index(docs_dir=str(docs), index_path=str(index))
+
+    monkeypatch.setattr(search.settings, "index_path", str(index))
+    monkeypatch.setattr(search, "_index_cache", None)
+    results = search.search_docs("melon program")
+    assert results[0]["source"] == "Melon Program.pdf"
+    assert results[0]["folder"] == "Programs"
+
+
+def test_low_text_counts_pdf_text_per_page():
+    from knowledge.ingest import is_low_text
+    assert is_low_text(50)                    # almost empty file
+    assert not is_low_text(300)               # short text file is fine
+    assert is_low_text(300, pdf_pages=1)      # one-page PDF that is mostly an image
+    assert not is_low_text(3000, pdf_pages=2) # normal text PDF
+    assert is_low_text(4000, pdf_pages=17)    # long slide deck of pictures

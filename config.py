@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     # Google Drive sync (knowledge/drive_sync.py)
     drive_folder_ids: str = ""  # comma-separated allowlist of folder (or file) IDs
     drive_sync_dir: str = "./drive_docs"
+    drive_max_file_mb: float = 25  # larger downloads are skipped; 0 = no limit
     google_credentials_path: str = ".secrets/credentials.json"
     google_token_path: str = ".secrets/token.json"
 
