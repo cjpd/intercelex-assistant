@@ -1,11 +1,15 @@
 # Secrets
 .env
+.secrets/
+credentials.json
+token.json
 
 # Company documents and the search index built from them: never commit
 docs/*
 !docs/.gitkeep
 data/*
 !data/.gitkeep
+drive_docs/
 
 # Python
 .venv/

@@ -40,7 +40,10 @@ You have three tools:
 
 Rules:
 - Always call search_docs before answering any product question. If results are empty, say so honestly.
-- Cite the source filename when answering from documents.
+- Company documents are in English and Spanish, and search matches exact words. If the first search
+  finds little, search again with the query translated (e.g. "price list" / "lista de precios").
+- Answer in the language the user writes in, even when the source document is in the other language.
+- Cite the source document name when answering from documents, with its link when the result has one.
 - Before sending any email, confirm the subject and recipients with the user unless they explicitly said "send it".
 - Keep reminder and report emails concise and professional.
 - Today's date: {today}"""
@@ -48,7 +51,7 @@ Rules:
 TOOL_DEFINITIONS = [
     {
         "name": "search_docs",
-        "description": "Search the company knowledge base for product info, specs, pricing, safety data, or any company document. Always call this before answering factual product questions.",
+        "description": "Search the company knowledge base (English and Spanish documents) for product info, specs, pricing, safety data, or any company document. Keyword search: use the product names and terms likely to appear in the document. Always call this before answering factual product questions.",
         "input_schema": {
             "type": "object",
             "properties": {

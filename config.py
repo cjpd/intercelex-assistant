@@ -17,9 +17,19 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     notify_emails: str = ""  # comma-separated
 
+    # Google Drive sync (knowledge/drive_sync.py)
+    drive_folder_ids: str = ""  # comma-separated allowlist of folder (or file) IDs
+    drive_sync_dir: str = "./drive_docs"
+    google_credentials_path: str = ".secrets/credentials.json"
+    google_token_path: str = ".secrets/token.json"
+
     @property
     def recipient_list(self) -> list[str]:
         return [e.strip() for e in self.notify_emails.split(",") if e.strip()]
+
+    @property
+    def drive_folder_list(self) -> list[str]:
+        return [f.strip() for f in self.drive_folder_ids.split(",") if f.strip()]
 
 
 settings = Settings()
