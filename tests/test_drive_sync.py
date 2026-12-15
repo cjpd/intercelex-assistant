@@ -201,3 +201,28 @@ def test_downloads_over_the_size_limit_are_skipped(drive, tmp_path):
     assert ("art", "media", None) not in drive.fetched
     # Small files still sync, and Google Docs (no size) are exported.
     assert "flyer" in _manifest(dest) and "program" in _manifest(dest)
+
+
+def test_service_account_is_used_when_configured(monkeypatch):
+    import google.oauth2.service_account as sa
+    import googleapiclient.discovery as discovery
+    from config import settings
+
+    seen = {}
+    monkeypatch.setattr(settings, "google_service_account_json",
+                        json.dumps({"type": "service_account", "client_email": "robot@demo.iam.gserviceaccount.com"}))
+    monkeypatch.setattr(sa.Credentials, "from_service_account_info",
+                        classmethod(lambda cls, info, scopes: seen.update(info=info, scopes=scopes) or "creds"))
+    monkeypatch.setattr(discovery, "build", lambda *a, **k: seen.update(creds=k["credentials"]) or "service")
+
+    assert drive_sync.get_service() == "service"
+    assert seen["scopes"] == ["https://www.googleapis.com/auth/drive.readonly"]
+    assert seen["creds"] == "creds"
+    assert drive_sync.service_account_email() == "robot@demo.iam.gserviceaccount.com"
+
+
+def test_bad_service_account_json_gives_clear_error(monkeypatch):
+    from config import settings
+    monkeypatch.setattr(settings, "google_service_account_json", "{not json")
+    with pytest.raises(ValueError, match="not valid JSON"):
+        drive_sync.get_service()

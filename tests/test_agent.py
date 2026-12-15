@@ -75,3 +75,24 @@ def test_missing_api_key_gives_clear_error(monkeypatch):
     monkeypatch.setattr(settings, "anthropic_api_key", "")
     with pytest.raises(RuntimeError, match="ANTHROPIC_API_KEY"):
         agent.chat([{"role": "user", "content": "hi"}])
+
+
+def test_email_tools_hidden_until_email_is_configured(fake_client, monkeypatch):
+    monkeypatch.setattr(settings, "smtp_user", "")
+    fake_client.responses = [_tool_use("send_reminder", {"subject": "s", "body": "b"}), _final("Email isn't set up.")]
+
+    _, messages = agent.chat([{"role": "user", "content": "remind the team"}])
+
+    offered = [t["name"] for t in fake_client.calls[0]["tools"]]
+    assert offered == ["search_docs"]
+    assert "Email is not set up" in fake_client.calls[0]["system"]
+    assert messages[2]["content"][0]["is_error"] is True  # a call to a hidden tool is refused
+
+
+def test_email_tools_offered_when_configured(fake_client, monkeypatch):
+    monkeypatch.setattr(settings, "smtp_user", "bot@example.com")
+    monkeypatch.setattr(settings, "smtp_password", "app-password")
+    monkeypatch.setattr(settings, "notify_emails", "owner@example.com")
+    fake_client.responses = [_final("ok")]
+    agent.chat([{"role": "user", "content": "hi"}])
+    assert {t["name"] for t in fake_client.calls[0]["tools"]} == {"search_docs", "send_reminder", "send_report"}

@@ -46,7 +46,14 @@ Rules:
 - Cite the source document name when answering from documents, with its link when the result has one.
 - Before sending any email, confirm the subject and recipients with the user unless they explicitly said "send it".
 - Keep reminder and report emails concise and professional.
-- Today's date: {today}"""
+- Today's date: {today}{email_note}"""
+
+EMAIL_OFF_NOTE = """
+
+Email is not set up in this app, so send_reminder and send_report are unavailable.
+If asked to send an email, say that email isn't configured yet."""
+
+EMAIL_TOOLS = {"send_reminder", "send_report"}
 
 TOOL_DEFINITIONS = [
     {
@@ -79,7 +86,7 @@ TOOL_DEFINITIONS = [
                 "recipients": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "Optional list of email addresses. Defaults to configured team emails.",
+                    "description": "Optional subset of the configured team addresses. Defaults to the whole team. Other addresses are rejected.",
                 },
             },
             "required": ["subject", "body"],
@@ -96,13 +103,20 @@ TOOL_DEFINITIONS = [
                 "recipients": {
                     "type": "array",
                     "items": {"type": "string"},
-                    "description": "Optional recipient override",
+                    "description": "Optional subset of the configured team addresses. Other addresses are rejected.",
                 },
             },
             "required": ["title", "body"],
         },
     },
 ]
+
+def active_tools() -> list[dict]:
+    """Tools offered to Claude: the email tools only when SMTP and recipients are set."""
+    if settings.email_enabled:
+        return TOOL_DEFINITIONS
+    return [t for t in TOOL_DEFINITIONS if t["name"] not in EMAIL_TOOLS]
+
 
 TOOL_HANDLERS = {
     "search_docs": lambda args: search_docs(**args),
@@ -120,14 +134,19 @@ def chat(messages: list[dict]) -> tuple[str, list[dict]]:
     Returns:
         (assistant_reply: str, updated_messages: list[dict])
     """
-    system = SYSTEM_PROMPT.format(today=datetime.now().strftime("%Y-%m-%d"))
+    system = SYSTEM_PROMPT.format(
+        today=datetime.now().strftime("%Y-%m-%d"),
+        email_note="" if settings.email_enabled else EMAIL_OFF_NOTE,
+    )
+    tools = active_tools()
+    offered = {t["name"] for t in tools}
 
     while True:
         response = _get_client().messages.create(
             model=settings.model,
             max_tokens=4096,
             system=system,
-            tools=TOOL_DEFINITIONS,
+            tools=tools,
             messages=messages,
         )
 
@@ -145,7 +164,7 @@ def chat(messages: list[dict]) -> tuple[str, list[dict]]:
             for block in response.content:
                 if block.type != "tool_use":
                     continue
-                handler = TOOL_HANDLERS.get(block.name)
+                handler = TOOL_HANDLERS.get(block.name) if block.name in offered else None
                 is_error = False
                 if handler is None:
                     result, is_error = {"error": f"Unknown tool: {block.name}"}, True

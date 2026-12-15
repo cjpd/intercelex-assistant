@@ -23,6 +23,14 @@ class Settings(BaseSettings):
     drive_max_file_mb: float = 25  # larger downloads are skipped; 0 = no limit
     google_credentials_path: str = ".secrets/credentials.json"
     google_token_path: str = ".secrets/token.json"
+    # Hosted servers: the service-account key JSON itself (not a path), from the
+    # host's secrets. When set, Drive sync uses it instead of the browser sign-in.
+    google_service_account_json: str = ""
+    index_refresh_hours: float = 24  # hosted app re-syncs Drive when the index is older
+
+    @property
+    def email_enabled(self) -> bool:
+        return bool(self.smtp_user and self.smtp_password and self.recipient_list)
 
     @property
     def recipient_list(self) -> list[str]:

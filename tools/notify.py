@@ -36,12 +36,22 @@ def send_reminder(
     body: str,
     recipients: list[str] | None = None,
 ) -> dict:
-    """Send a reminder email to the configured recipients (or overridden list).
+    """Send a reminder email to the configured team (NOTIFY_EMAILS), or a subset of it.
+
+    Only configured addresses can receive email, so a hosted app can't be used
+    to send mail to anyone else.
 
     Returns {"ok": bool, "sent_to": list[str], "error": str | None}
     """
-    to = recipients or settings.recipient_list
+    team = settings.recipient_list
+    allowed = {e.lower() for e in team}
+    to = [r.strip() for r in recipients if r.strip()] if recipients else team
     if not to:
         return {"ok": False, "sent_to": [], "error": "No recipients configured"}
+    blocked = [r for r in to if r.lower() not in allowed]
+    if blocked:
+        return {"ok": False, "sent_to": [],
+                "error": f"Not a configured team address: {', '.join(blocked)}. "
+                         f"Email can only go to: {', '.join(team) or '(none configured)'}."}
     result = send_email(to, subject=subject, body=body)
     return {**result, "sent_to": to}

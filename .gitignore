@@ -19,3 +19,4 @@ __pycache__/
 # Local Claude Code settings
 .claude/settings.local.json
 .pytest_cache/
+.streamlit/secrets.toml

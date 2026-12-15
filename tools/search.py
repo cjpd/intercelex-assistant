@@ -28,6 +28,12 @@ def _load_index() -> dict:
     return _index_cache
 
 
+def reset_cache() -> None:
+    """Forget the loaded index, so the next search reads the rebuilt file."""
+    global _index_cache
+    _index_cache = None
+
+
 def search_docs(query: str, top_k: int = 5) -> list[dict]:
     """Return the top_k most relevant document chunks for the query.
 

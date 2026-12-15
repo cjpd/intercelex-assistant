@@ -55,12 +55,38 @@ GET_FIELDS = "id, name, mimeType, modifiedTime, size, webViewLink"
 
 # ---------------------------------------------------------------- auth
 
+def service_account_email() -> str | None:
+    """The configured service account's email (to share the drive with), if any."""
+    if not settings.google_service_account_json:
+        return None
+    try:
+        return json.loads(settings.google_service_account_json).get("client_email")
+    except ValueError:
+        return None
+
+
 def get_service():
-    """Build an authorized Drive API client, running the browser sign-in if needed."""
+    """Build an authorized Drive API client.
+
+    With GOOGLE_SERVICE_ACCOUNT_JSON set (hosted server), it signs in as the
+    service account, which never expires. Otherwise it uses your own account,
+    running the browser sign-in if needed.
+    """
+    from googleapiclient.discovery import build
+
+    if settings.google_service_account_json:
+        from google.oauth2 import service_account
+        try:
+            info = json.loads(settings.google_service_account_json)
+        except ValueError as e:
+            raise ValueError("GOOGLE_SERVICE_ACCOUNT_JSON is not valid JSON. "
+                             "Paste the whole key file between triple quotes.") from e
+        creds = service_account.Credentials.from_service_account_info(info, scopes=SCOPES)
+        return build("drive", "v3", credentials=creds, cache_discovery=False)
+
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
     from google_auth_oauthlib.flow import InstalledAppFlow
-    from googleapiclient.discovery import build
 
     token_path = Path(settings.google_token_path)
     creds_path = Path(settings.google_credentials_path)

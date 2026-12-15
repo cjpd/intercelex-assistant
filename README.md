@@ -109,6 +109,47 @@ Notes:
 - A folder you can't open is reported and skipped. Local copies are never deleted in a run where any folder failed.
 - Files with little text are listed after the ingest: under 200 characters, or PDFs under 500 characters a page (scans, or tables pasted as images). They can be found by name, but their numbers need OCR or a text version to be searchable.
 
+## Deploy for phone use
+
+The app runs on [Streamlit Community Cloud](https://share.streamlit.io) (free) as a private app. People you invite open the link in Safari and tap **Share → Add to Home Screen** to get an app icon.
+
+The server's disk starts empty, since documents and the index are never in the repo. On start-up the app signs in to Drive as a **service account**, syncs the allowlisted folders, and builds the index. It does that again when the index is older than `INDEX_REFRESH_HOURS` (default 24). A service account never needs a browser sign-in, so there is no 7-day expiry.
+
+**1. Create the service account** (Google Cloud console, same project as the Drive sync):
+1. **IAM & Admin → Service Accounts → Create service account.** Give it a name, skip the optional roles, and click **Done**.
+2. Open it, then **Keys → Add key → Create new key → JSON**. A key file downloads. Treat it like a password and never commit it.
+3. Copy the service account's email (`...@....iam.gserviceaccount.com`).
+
+**2. Give it read access:** a Manager of the shared drive adds that email as a **Viewer** of the shared drive, or of each synced folder.
+
+**3. Deploy:**
+1. At share.streamlit.io, sign in with GitHub and choose **Create app** → this repo, branch `main`, main file `ui.py`.
+2. In **Advanced settings**, pick Python 3.12 and paste the secrets:
+
+   ```toml
+   ANTHROPIC_API_KEY = "sk-ant-..."
+   DRIVE_FOLDER_IDS = "folderId1,folderId2"
+   GOOGLE_SERVICE_ACCOUNT_JSON = '''
+   { paste the whole key file here }
+   '''
+   # Optional, to turn on email tools:
+   # SMTP_USER = "..."
+   # SMTP_PASSWORD = "..."
+   # NOTIFY_EMAILS = "owner@example.com,staff@example.com"
+   ```
+
+   Use triple single quotes around the key file so its `\n` escapes stay intact.
+3. After it deploys, open **Settings → Sharing**, choose **Only specific people can view this app**, and invite each person by email.
+4. Open the link in a private browser window and check that it asks you to sign in before showing anything.
+5. On each phone, add the app to the home screen, then open it from the icon and sign in there too. Sign-in from a home-screen icon can behave differently from Safari.
+
+**4. Limit spending:** set a monthly limit in the Anthropic console. Each question costs a few cents.
+
+Notes:
+- The free tier allows one private app per workspace.
+- The app sleeps after a period without visits. If waking it starts from an empty disk, the first load syncs Drive again. A full sync and index build of about 120 files took about 2 minutes on a home connection.
+- If the service account can't read Drive, the app says so and names the email to share the drive with.
+
 ## Tests
 
 ```powershell
@@ -122,25 +163,25 @@ The tests need no API key, SMTP account or network:
 - **Drive sync:** uses a fake Drive API to check paging, folder recursion, exports, the allowlist, change detection, deletions and unreadable folders.
 - **Ingest:** checks Excel rows, accent folding, Drive citations and that a broken file doesn't stop the ingest.
 - **Agent loop:** uses a fake Anthropic client to check tool results, tool errors and unknown tools.
-- **Reports:** checks formatting and the email hand-off with SMTP replaced by a fake.
+- **Reports and email:** checks formatting, the email hand-off with SMTP replaced by a fake, and that email only goes to configured team addresses.
+- **Server start-up:** checks that the index is built when missing, refreshed when old, and kept when a refresh fails, and that the service-account login is used when configured.
 
 GitHub Actions runs them on Python 3.11–3.13 for every push and pull request.
 
 ## Data and secrets
 
-`.env`, `.secrets/` (Google credentials and token), everything in `docs/` and `drive_docs/`, and the index in `data/` are git-ignored. Company documents and keys must never be committed. Everything in `samples/` is fictional.
+`.env`, `.streamlit/secrets.toml`, `.secrets/` (Google credentials and token), everything in `docs/` and `drive_docs/`, and the index in `data/` are git-ignored. Company documents and keys must never be committed. Everything in `samples/` is fictional.
 
 ## Known limitations
 
 - Legacy `.doc` and `.xls` files are skipped. Save them as `.docx` or `.xlsx`.
 - Scanned or image-only PDFs aren't searchable without OCR.
 - Search is keyword-based, so synonyms ("nitrogen fertilizer" for "urea") match less well than with embeddings, and an English question only finds a Spanish document when Claude retries in Spanish.
-- Emails go to any address the model picks. Only the system prompt asks it to confirm with the user first.
+- Email only goes to the addresses in `NOTIFY_EMAILS`, and the email tools are hidden until SMTP is set up. Within the team, only the system prompt asks Claude to confirm before sending.
 
 ## Roadmap (v1.1)
 
 - Semantic search: ChromaDB with Voyage embeddings, swapped in behind `tools/search.py`.
-- Recipient allowlist for email tools.
 - OCR for scanned PDFs.
 - Multilingual embeddings, so English questions find Spanish documents directly.
 - More notification channels (Slack, push) in `tools/notify.py`.
